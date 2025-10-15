@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioPay - Biometric Finance Authentication</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            overflow: hidden;
+        }
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+        .container {
+            max-width: 420px;
+            margin: auto;
+            position: relative;
+            z-index: 10;
+        }
+        .card {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            border-radius: 1.5rem;
+            box-shadow: 0 0 25px rgba(161, 110, 255, 0.2);
+            padding: 2.5rem;
+            border: 1px solid rgba(161, 110, 255, 0.3);
+        }
+        .mic-icon {
+            width: 120px;
+            height: 120px;
+            filter: drop-shadow(0 0 10px #00BFFF);
+        }
+        .waveform {
+            height: 100px;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+        .bar {
+            width: 8px;
+            background-color: #A16EFF;
+            border-radius: 4px;
+            box-shadow: 0 0 5px #A16EFF, 0 0 10px #A16EFF;
+            animation: pulse 1.2s infinite;
+        }
+        .bar-2 { animation-delay: 0.1s; }
+        .bar-3 { animation-delay: 0.2s; }
+        .bar-4 { animation-delay: 0.3s; }
+        .bar-5 { animation-delay: 0.4s; }
+        @keyframes pulse {
+            0%, 100% { transform: scaleY(0.5); }
+            50% { transform: scaleY(1.2); }
+        }
+        .button-gradient {
+            background: linear-gradient(135deg, #00BFFF, #A16EFF);
+            box-shadow: 0 0 15px rgba(0, 191, 255, 0.4);
+            transition: all 0.3s ease;
+        }
+        .button-gradient:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 25px rgba(0, 191, 255, 0.6);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <canvas id="bg-canvas"></canvas>
+
+    <div id="app" class="container">
+        
+        <!-- Login Screen -->
+        <div id="login-screen" class="card space-y-8 transition-opacity duration-500">
+            <h1 class="text-3xl font-bold text-center text-white">BioPay 🔐</h1>
+            <p class="text-center text-gray-300">The safest password is you.</p>
+            <div class="space-y-4">
+                <input type="text" id="username" placeholder="Username" class="w-full px-5 py-3 rounded-lg bg-white bg-opacity-10 text-white placeholder-gray-400 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[#00BFFF]"/>
+                <button onclick="login()" class="w-full text-white font-bold py-3 rounded-lg button-gradient">Login with BioPay</button>
+            </div>
+            <p class="text-sm text-center text-gray-500">This is a prototype. No real data is collected.</p>
+        </div>
+
+        <!-- Dashboard Screen -->
+        <div id="dashboard-screen" class="hidden card space-y-6">
+            <h1 class="text-3xl font-bold text-center text-white">Welcome, <span id="user-name-display" class="text-[#00BFFF]"></span>!</h1>
+            <p class="text-center text-gray-300">Your current balance</p>
+            <p class="text-5xl font-extrabold text-center text-[#A16EFF]">
+                $5,489.21
+            </p>
+            <button onclick="startPayment()" class="w-full text-white font-bold py-4 rounded-lg button-gradient">
+                Pay Now
+            </button>
+        </div>
+
+        <!-- Payment Screen -->
+        <div id="payment-screen" class="hidden card space-y-6">
+            <h2 class="text-2xl font-bold text-center text-white">Send Payment</h2>
+            <div class="space-y-4">
+                <input type="text" id="recipient" placeholder="Recipient" class="w-full px-5 py-3 rounded-lg bg-white bg-opacity-10 text-white placeholder-gray-400 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[#00BFFF]">
+                <input type="number" id="amount" placeholder="Amount ($)" class="w-full px-5 py-3 rounded-lg bg-white bg-opacity-10 text-white placeholder-gray-400 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[#00BFFF]">
+            </div>
+            <button onclick="confirmPayment()" class="w-full text-white font-bold py-4 rounded-lg button-gradient">
+                Confirm & Authenticate
+            </button>
+        </div>
+
+        <!-- Biometric Auth Screen -->
+        <div id="auth-screen" class="hidden card space-y-8 text-center">
+            <div class="flex flex-col items-center">
+                <svg id="mic-ready" class="mic-icon animate-pulse" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" style="color: #00BFFF;">
+                    <path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V18h4v-2a1 1 0 10-2 0v2h-2v-2a1 1 0 00-2 0v2z" clip-rule="evenodd"></path>
+                </svg>
+                <div id="waveform-animation" class="waveform hidden">
+                    <div class="bar h-2"></div>
+                    <div class="bar h-4 bar-2"></div>
+                    <div class="bar h-6 bar-3"></div>
+                    <div class="bar h-8 bar-4"></div>
+                    <div class="bar h-10 bar-5"></div>
+                    <div class="bar h-8 bar-4"></div>
+                    <div class="bar h-6 bar-3"></div>
+                    <div class="bar h-4 bar-2"></div>
+                    <div class="bar h-2"></div>
+                </div>
+            </div>
+            <h2 id="auth-title" class="text-2xl font-bold text-white">Verifying Identity</h2>
+            <p id="auth-subtitle" class="text-gray-400">Please speak a secret phrase.</p>
+        </div>
+
+        <!-- Success/Failure Screen -->
+        <div id="result-screen" class="hidden card space-y-6 text-center">
+            <div id="status-icon" class="mx-auto w-24 h-24 flex items-center justify-center rounded-lg text-white text-5xl font-bold" style="background: linear-gradient(135deg, #00BFFF, #A16EFF);"></div>
+            <h2 id="result-title" class="text-3xl font-bold text-white"></h2>
+            <p id="result-message" class="text-gray-400"></p>
+            <button onclick="resetApp()" class="w-full text-white font-bold py-3 rounded-lg button-gradient">
+                Return to Dashboard
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // Global state
+        let username = '';
+        const screens = ['login-screen', 'dashboard-screen', 'payment-screen', 'auth-screen', 'result-screen'];
+
+        // Helper function to switch screens
+        function showScreen(screenId) {
+            screens.forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+
+        // Login function
+        function login() {
+            const input = document.getElementById('username').value.trim();
+            if (input) {
+                username = input;
+                document.getElementById('user-name-display').textContent = username;
+                showScreen('dashboard-screen');
+            } else {
+                alert('Please enter a username.');
+            }
+        }
+
+        // Start payment flow
+        function startPayment() {
+            showScreen('payment-screen');
+        }
+
+        // Confirm payment and initiate auth flow
+        function confirmPayment() {
+            const recipient = document.getElementById('recipient').value.trim();
+            const amount = document.getElementById('amount').value.trim();
+            if (recipient && amount) {
+                showScreen('auth-screen');
+                startAuth();
+            } else {
+                alert('Please enter recipient and amount.');
+            }
+        }
+
+        // Start the mock biometric authentication
+        function startAuth() {
+            const micIcon = document.getElementById('mic-ready');
+            const waveform = document.getElementById('waveform-animation');
+            const authTitle = document.getElementById('auth-title');
+            const authSubtitle = document.getElementById('auth-subtitle');
+
+            // Show animation and change text
+            micIcon.classList.add('hidden');
+            waveform.classList.remove('hidden');
+            authTitle.textContent = 'Listening for your voice...';
+            authSubtitle.textContent = 'Please speak now.';
+            
+            // Simulate API call and processing
+            setTimeout(() => {
+                const isSuccess = Math.random() > 0.3; // 70% success rate
+                
+                micIcon.classList.remove('hidden');
+                waveform.classList.add('hidden');
+                
+                showResult(isSuccess);
+            }, 3000); // Wait 3 seconds for mock processing
+        }
+
+        // Show result screen
+        function showResult(success) {
+            const statusIcon = document.getElementById('status-icon');
+            const resultTitle = document.getElementById('result-title');
+            const resultMessage = document.getElementById('result-message');
+
+            if (success) {
+                statusIcon.style.background = 'linear-gradient(135deg, #00BFFF, #A16EFF)';
+                statusIcon.innerHTML = '&#x2713;';
+                resultTitle.textContent = 'Payment Successful!';
+                resultMessage.textContent = 'Your payment has been completed securely via BioPay.';
+            } else {
+                statusIcon.style.background = '#A16EFF';
+                statusIcon.innerHTML = '&#x2717;';
+                resultTitle.textContent = 'Authentication Failed';
+                resultMessage.textContent = 'Could not verify your voice print. Please try again.';
+            }
+            showScreen('result-screen');
+        }
+
+        // Reset the app to the dashboard
+        function resetApp() {
+            showScreen('dashboard-screen');
+        }
+
+        // Initial state
+        document.addEventListener('DOMContentLoaded', () => {
+            showScreen('login-screen');
+        });
+
+        // three.js background animation
+        window.onload = function() {
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            const particlesGeometry = new THREE.BufferGeometry();
+            const particlesCount = 2000;
+            const positions = new Float32Array(particlesCount * 3);
+            const colors = new Float32Array(particlesCount * 3);
+            const color1 = new THREE.Color('#A16EFF'); // Purple
+            const color2 = new THREE.Color('#00BFFF'); // Blue
+
+            for (let i = 0; i < particlesCount; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 10;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 10;
+
+                const color = Math.random() > 0.5 ? color1 : color2;
+                colors[i * 3] = color.r;
+                colors[i * 3 + 1] = color.g;
+                colors[i * 3 + 2] = color.b;
+            }
+
+            particlesGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            particlesGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const particlesMaterial = new THREE.PointsMaterial({
+                size: 0.02,
+                vertexColors: true,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                sizeAttenuation: true,
+            });
+
+            const particles = new THREE.Points(particlesGeometry, particlesMaterial);
+            scene.add(particles);
+
+            camera.position.z = 3;
+
+            function animate() {
+                requestAnimationFrame(animate);
+
+                particles.rotation.x += 0.0005;
+                particles.rotation.y += 0.0008;
+
+                renderer.render(scene, camera);
+            }
+
+            animate();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        };
+    </script>
+</body>
+</html>
